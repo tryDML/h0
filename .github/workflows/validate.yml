@@ -1,0 +1,50 @@
+name: validate
+
+# PR check: parse, validate and preview-classify the changed incident/model files against the live
+# NullRejected validator. Keyless (so fork PRs work); it only reads.
+on:
+  pull_request:
+    paths:
+      - 'incidents/**'
+      - 'models/**'
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # collect.mjs diffs against origin/main
+
+      - name: Fetch base
+        run: git fetch --no-tags --prune origin main
+
+      - name: Collect changed files
+        id: collect
+        env:
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: node .github/scripts/collect.mjs --mode validate > payload.json
+
+      - name: Validate against NullRejected
+        env:
+          NR_URL: ${{ vars.NULLREJECTED_URL || 'https://nullrejected.org' }}
+        run: |
+          set -euo pipefail
+          HTTP=$(curl -sS --fail-with-body -o response.json -w '%{http_code}' \
+            -X POST "$NR_URL/api/validate" \
+            -H 'content-type: application/json' \
+            --data @payload.json) || {
+              echo "::error::validator request failed (HTTP $HTTP)"; cat response.json || true; exit 1; }
+
+          node -e '
+            const r = JSON.parse(require("fs").readFileSync("response.json","utf8"));
+            let failed = false;
+            for (const f of r.results || []) {
+              for (const e of f.errors || []) { console.log(`::error file=${f.path}::${e}`); failed = true; }
+              for (const w of f.warnings || []) console.log(`::warning file=${f.path}::${w}`);
+              if (f.classification && f.classification.label) console.log(`::notice file=${f.path}::${f.classification.label}`);
+              else if (f.classification) console.log(`::notice file=${f.path}::classification: ${f.classification.status}`);
+            }
+            if (!r.ok || failed) { console.log("::error::validation failed — fix the errors above"); process.exit(1); }
+            console.log("All files valid.");
+          '

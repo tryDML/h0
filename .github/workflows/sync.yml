@@ -1,0 +1,58 @@
+name: sync
+
+# Push the whole corpus to the live NullRejected DB projection. Runs on every push to main that
+# touches the corpus, on a daily schedule (a self-heal if a push-sync was missed), and manually.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'incidents/**'
+      - 'models/**'
+  workflow_dispatch:
+    inputs:
+      allow_mass_withdraw:
+        description: 'Allow a snapshot that withdraws more than the guard permits'
+        type: boolean
+        default: false
+  schedule:
+    - cron: '17 5 * * *'
+
+# Never run two syncs at once; never cancel a running one (it holds the DB snapshot lock).
+concurrency:
+  group: nr-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # collect.mjs reads HEAD commit + commit date
+
+      - name: Collect corpus
+        env:
+          ALLOW_MASS_WITHDRAW: ${{ github.event.inputs.allow_mass_withdraw }}
+        run: node .github/scripts/collect.mjs --mode sync > payload.json
+
+      - name: Push to NullRejected
+        env:
+          NR_URL: ${{ vars.NULLREJECTED_URL || 'https://nullrejected.org' }}
+          NULLREJECTED_SYNC_TOKEN: ${{ secrets.NULLREJECTED_SYNC_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${NULLREJECTED_SYNC_TOKEN:-}" ]; then
+            echo "::error::NULLREJECTED_SYNC_TOKEN secret is not set"; exit 1
+          fi
+          HTTP=$(curl -sS --fail-with-body --retry 3 --retry-all-errors -o response.json -w '%{http_code}' \
+            -X POST "$NR_URL/api/sync" \
+            -H "Authorization: Bearer $NULLREJECTED_SYNC_TOKEN" \
+            -H 'content-type: application/json' \
+            --data @payload.json) || {
+              echo "::error::sync request failed (HTTP $HTTP)"; cat response.json || true; exit 1; }
+
+          node -e '
+            const r = JSON.parse(require("fs").readFileSync("response.json","utf8"));
+            console.log("sync result:", JSON.stringify(r.sync || r, null, 2));
+            if (!r.ok) { console.log("::error::sync was not applied"); process.exit(1); }
+          '

@@ -18,6 +18,18 @@ publishes it. Nothing is edited on the website; everything starts as a pull requ
 
 See the full methodology at <https://nullrejected.org/methodology>.
 
+## Reading the public launch reports
+
+The Sources line links the public material cited by each report. A single entry can cite posts on
+X, GitHub issues or pull requests, public transcripts, and vendor write-ups together. X links display
+the posting handle and open the cited post. When the author gives no precise incident date, the
+entry uses the UTC posting date.
+
+Quotation marks identify excerpts from the post or screenshot. Where only the author's account is
+available, the response is described in reported speech. An inferred model version is marked in
+the entry and uses the vendor's contemporary model for the named product or model family.
+Model-level counts include these estimates. Each model record links to the vendor's documentation.
+
 ## Report a block (three ways)
 
 - **Your coding agent** — paste the prompt from <https://nullrejected.org/report>, or point your

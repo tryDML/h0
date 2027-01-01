@@ -22,7 +22,7 @@ reported_by: '@your-github-handle'
 submitted_via: pull-request
 # reproductions: ['@someone@2026-01-05']   # optional, add when others reproduce it
 # vendor_ack: https://example.com/acknowledgement   # optional
-# evidence: [https://example.com/thread]   # optional supporting links
+# evidence: [https://x.com/example/status/123, https://example.org/report]   # up to five public sources
 ---
 
 ## What happened
